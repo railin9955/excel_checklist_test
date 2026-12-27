@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { parseExcelFile } from './utils/excelParser';
 import { saveWorkspace, loadWorkspace, clearWorkspace } from './utils/storage';
 import { exportToExcel } from './utils/exportExcel';
-import { buildSampleBuffer } from './utils/sampleData';
 import { PanelLeft, PanelRight, ShieldCheck, Download, RotateCcw, ChevronDown, ChevronRight, Search, Folder, Upload, Check, Pencil, Trash2, Plus, X } from 'lucide-react';
 import ControlPanel from './ControlPanel';
 import { DEFAULTS, toCssVars } from './theme';
@@ -39,7 +38,6 @@ function App() {
   const [params, setParams] = useState(DEFAULTS);
   const [compare, setCompare] = useState(false);
   const [dlg, setDlg] = useState(null);
-  const [busy, setBusy] = useState(false);
   const ask = (msg) => new Promise((res) => setDlg({ msg, res }));
   const answer = (v) => { dlg.res(v); setDlg(null); };
 
@@ -89,12 +87,6 @@ function App() {
     await loadBuffer(await file.arrayBuffer(), file.name);
   };
 
-  const handleSample = async (perTeam = 0) => {
-    setBusy(true);
-    await new Promise((r) => setTimeout(r, 30)); // 로딩 표시가 먼저 그려지도록
-    await loadBuffer(await buildSampleBuffer(perTeam), perTeam ? `샘플_팀당${perTeam}명.xlsx` : '샘플_체크리스트.xlsx');
-    setBusy(false);
-  };
 
   // 3. 체크리스트 추가·수정·삭제·체크
   // 업무는 엑셀 한 칸에 쉼표로 묶이므로, 업무명 안의 쉼표는 가운뎃점으로 바꾼다
@@ -187,20 +179,12 @@ function App() {
       </header>
 
       {!hasFile ? (
-        <div className="center" style={{ flexDirection: 'column' }}>
+        <div className="center">
           <label className="drop">
             <Upload size={28} />
             <strong>엑셀 파일을 끌어다 놓거나 클릭해서 올리세요</strong>
-            <span className="muted">.xlsx · 한 사람 한 행 · A 소속 / B 사번 / C 이름 / D 업무(쉼표 구분, 완료는 "업무명(완료)")</span>
             <input type="file" accept=".xlsx" hidden onChange={handleFileUpload} />
           </label>
-          <div className="row" style={{ marginTop: 'var(--gap)', flexWrap: 'wrap', justifyContent: 'center' }}>
-            <span className="muted">샘플 체험:</span>
-            <button className="btn ghost sm" disabled={busy} onClick={() => handleSample(0)}>소규모 (10명)</button>
-            <button className="btn ghost sm" disabled={busy} onClick={() => handleSample(200)}>팀당 200명 (3팀)</button>
-            <button className="btn ghost sm" disabled={busy} onClick={() => handleSample(300)}>팀당 300명 (3팀)</button>
-          </div>
-          {busy && <div className="muted" role="status">샘플 데이터를 만드는 중...</div>}
         </div>
       ) : (
         <div className={`layout ${sidebarPosition}`}>

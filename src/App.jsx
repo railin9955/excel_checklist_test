@@ -7,7 +7,9 @@ import ControlPanel from './ControlPanel';
 import { DEFAULTS, toCssVars } from './theme';
 import './styles.css';
 
-const SHOW_PANEL = false; // 개발용 컨트롤 패널 표시 여부 (완성 후 false)
+const SHOW_PANEL = false;
+// 샘플(더미) 데이터 버튼: 아티팩트용 빌드(VITE_SAMPLE=1)에서만 들어가고 GitHub 사이트에는 포함되지 않음
+const SAMPLE = import.meta.env.VITE_SAMPLE === '1'; // 개발용 컨트롤 패널 표시 여부 (완성 후 false)
 
 // 사람 단위 상태: 검토 필요(기본) / 확정 / 오류
 const STATUS = [
@@ -26,6 +28,7 @@ function App() {
   const [tasks, setTasks] = useState([]);
   const [treeData, setTreeData] = useState({});
   const [statuses, setStatuses] = useState({});
+  const [amounts, setAmounts] = useState({});
   const [sidebarPosition, setSidebarPosition] = useState('left');
 
   const [selectedEmpId, setSelectedEmpId] = useState(null);
@@ -43,7 +46,7 @@ function App() {
 
   const hasFile = Object.keys(treeData).length > 0;
   const statusOf = (id) => statuses[id] || 'review';
-  const persist = (t, s) => saveWorkspace(fileBuffer, t, originalName, s);
+  const persist = (t = tasks, s = statuses, am = amounts) => saveWorkspace(fileBuffer, t, originalName, s, am);
 
   // 1. 앱 실행 시 이전 데이터 복구
   useEffect(() => {
@@ -57,6 +60,7 @@ function App() {
           setTasks(prevData.tasks);
           setTreeData(departmentTree);
           setStatuses(prevData.statuses || {});
+          setAmounts(prevData.amounts || {});
           setOriginalName(prevData.fileName);
         } else {
           await clearWorkspace();
@@ -70,15 +74,26 @@ function App() {
 
   // 2. 파일 업로드 / 샘플
   const loadBuffer = async (buffer, name) => {
-    const { workbook, parsedTasks, departmentTree, statuses: st } = await parseExcelFile(buffer);
+    const { workbook, parsedTasks, departmentTree, statuses: st, amounts: am } = await parseExcelFile(buffer);
     setFileBuffer(buffer);
     setOriginalWorkbook(workbook);
     setTasks(parsedTasks);
     setTreeData(departmentTree);
     setStatuses(st);
+    setAmounts(am);
     setOriginalName(name);
     setSelectedEmpId(null);
-    await saveWorkspace(buffer, parsedTasks, name, st);
+    await saveWorkspace(buffer, parsedTasks, name, st, am);
+  };
+
+  const [busy, setBusy] = useState(false);
+  const handleSample = async (perTeam) => {
+    const mod = import.meta.env.VITE_SAMPLE === '1' ? await import('./utils/sampleData') : null;
+    if (!mod) return;
+    setBusy(true);
+    await new Promise((r) => setTimeout(r, 30)); // 로딩 표시가 먼저 그려지도록
+    await loadBuffer(await mod.buildSampleBuffer(perTeam), perTeam ? `샘플_팀당${perTeam}명.xlsx` : '샘플_체크리스트.xlsx');
+    setBusy(false);
   };
 
   const handleFileUpload = async (event) => {
@@ -97,8 +112,8 @@ function App() {
   const addTask = () => {
     const text = newText.trim();
     if (!text || !selectedEmpInfo) return;
-    const { empId, name, dept, row } = selectedEmpInfo;
-    commit([...tasks, { id: `new-${Date.now()}`, row, empId, name, dept, task: clean(text), isDone: false }]);
+    const { empId, name, dept } = selectedEmpInfo;
+    commit([...tasks, { id: `new-${Date.now()}`, row: null, empId, name, dept, task: clean(text), isDone: false }]);
     setNewText('');
   };
   const startEdit = (t) => { setEditId(t.id); setEditText(t.task); };
@@ -111,16 +126,28 @@ function App() {
     if (await ask(`"${t.task}" 업무를 삭제할까요?`)) commit(tasks.filter((x) => x.id !== t.id));
   };
 
+  // 금액 입력: 입력 중에는 화면만 바꾸고, 칸을 벗어날 때 저장
+  const fmtNum = (n) => (n == null ? '' : Number(n).toLocaleString('ko-KR'));
+  const setAmt = (empId, patch, save = false) => {
+    const next = { ...amounts, [empId]: { refundType: 'refund', ...amounts[empId], ...patch } };
+    setAmounts(next);
+    if (save) persist(tasks, statuses, next);
+  };
+  const onAmtInput = (key) => (e) => {
+    const d = e.target.value.replace(/[^\d]/g, '');
+    setAmt(selectedEmpId, { [key]: d === '' ? null : Number(d) });
+  };
+
   const setStatus = (empId, key) => {
     const next = { ...statuses, [empId]: key };
     setStatuses(next);
-    persist(tasks, next);
+    persist(tasks, next, amounts);
   };
 
   // 4. 내보내기 및 초기화
   const handleExport = async () => {
     if (!originalWorkbook) return;
-    const ok = await exportToExcel(originalWorkbook, tasks, originalName, statuses, allEmps);
+    const ok = await exportToExcel(originalWorkbook, tasks, originalName, statuses, allEmps, amounts);
     if (ok) await handleReset(false); // 내보내기 후 자동 초기화
   };
 
@@ -130,6 +157,7 @@ function App() {
       setTasks([]);
       setTreeData({});
       setStatuses({});
+      setAmounts({});
       setFileBuffer(null);
       setOriginalWorkbook(null);
       setOriginalName('');
@@ -179,12 +207,21 @@ function App() {
       </header>
 
       {!hasFile ? (
-        <div className="center">
+        <div className="center" style={{ flexDirection: 'column', gap: 'var(--gap)' }}>
           <label className="drop">
             <Upload size={28} />
             <strong>엑셀 파일을 끌어다 놓거나 클릭해서 올리세요</strong>
             <input type="file" accept=".xlsx" hidden onChange={handleFileUpload} />
           </label>
+          {SAMPLE && (
+            <div className="sample-row">
+              <span className="muted">샘플 체험</span>
+              <button className="btn ghost sm" disabled={busy} onClick={() => handleSample(0)}>소규모 (10명)</button>
+              <button className="btn ghost sm" disabled={busy} onClick={() => handleSample(200)}>팀당 200명 (3팀)</button>
+              <button className="btn ghost sm" disabled={busy} onClick={() => handleSample(300)}>팀당 300명 (3팀)</button>
+              {busy && <span className="muted" role="status">만드는 중...</span>}
+            </div>
+          )}
         </div>
       ) : (
         <div className={`layout ${sidebarPosition}`}>
@@ -257,6 +294,28 @@ function App() {
                   {STATUS.map((s) => (
                     <button key={s.key} className={`seg-st k-${s.key}`} aria-pressed={statusOf(selectedEmpId) === s.key} onClick={() => setStatus(selectedEmpId, s.key)}>{s.label}</button>
                   ))}
+                </div>
+
+                <div className="card amounts" aria-label="연말정산 금액">
+                  <label className="amt">
+                    <span className="muted">총급여</span>
+                    <span className="amt-box"><input inputMode="numeric" value={fmtNum(amounts[selectedEmpId]?.gross)} onChange={onAmtInput('gross')} onBlur={() => persist()} placeholder="0" /><em>원</em></span>
+                  </label>
+                  <label className="amt">
+                    <span className="muted">결정세액</span>
+                    <span className="amt-box"><input inputMode="numeric" value={fmtNum(amounts[selectedEmpId]?.tax)} onChange={onAmtInput('tax')} onBlur={() => persist()} placeholder="0" /><em>원</em></span>
+                  </label>
+                  <div className="amt">
+                    <span className="amt-head">
+                      <span className="muted">환급 / 추가납부 세액</span>
+                      <span className="amt-type" role="group" aria-label="환급 또는 추가납부">
+                        {[['refund', '환급'], ['pay', '추가납부']].map(([k, l]) => (
+                          <button key={k} type="button" className={`t-${k}`} aria-pressed={(amounts[selectedEmpId]?.refundType || 'refund') === k} onClick={() => setAmt(selectedEmpId, { refundType: k }, true)}>{l}</button>
+                        ))}
+                      </span>
+                    </span>
+                    <span className="amt-box"><input inputMode="numeric" aria-label="환급 또는 추가납부 세액" value={fmtNum(amounts[selectedEmpId]?.refundAmt)} onChange={onAmtInput('refundAmt')} onBlur={() => persist()} placeholder="0" /><em>원</em></span>
+                  </div>
                 </div>
 
                 <div className="card">

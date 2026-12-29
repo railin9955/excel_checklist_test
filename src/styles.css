@@ -152,3 +152,17 @@ button:focus-visible,input:focus-visible,.drop:focus-within{outline:2px solid va
 /* 아티팩트 화면에서 직접 수정한 내용 반영: 상태 버튼 오른쪽 정렬, "상태" 글자 숨김 */
 .status-bar{justify-content:flex-end}
 .status-bar>span{display:none}
+.sample-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:calc(var(--u)*2)}
+/* 연말정산 금액 입력 */
+.amounts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--gap);padding:calc(var(--u)*4) calc(var(--u)*5);margin-bottom:var(--gap)}
+.amt{display:flex;flex-direction:column;gap:calc(var(--u)*1.5);font-size:.9em}
+.amt-head{display:flex;align-items:center;justify-content:space-between;gap:var(--u);flex-wrap:wrap}
+.amt-box{display:flex;align-items:center;border:var(--bw) solid var(--line);border-radius:calc(var(--r)*.4);background:var(--bg);padding:0 calc(var(--u)*3)}
+.amt-box:focus-within{border-color:var(--accent);outline:2px solid color-mix(in srgb,var(--accent) 25%,transparent)}
+.amt-box input{flex:1;min-width:0;border:0;background:transparent;color:inherit;font:inherit;font-size:1.1em;font-variant-numeric:tabular-nums;text-align:right;padding:calc(var(--u)*2) var(--u) calc(var(--u)*2) 0;outline:none}
+.amt-type{display:flex}
+.amt-type button{font:inherit;font-size:.85em;padding:calc(var(--u)*.6) calc(var(--u)*2);border:var(--bw) solid var(--line);background:var(--surface);color:var(--muted);margin-left:calc(var(--bw)*-1);cursor:pointer}
+.amt-type button:first-child{border-radius:calc(var(--r)*.4) 0 0 calc(var(--r)*.4)} .amt-type button:last-child{border-radius:0 calc(var(--r)*.4) calc(var(--r)*.4) 0}
+.amt-type button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent);position:relative;font-weight:600}
+.amt>.muted,.amt-head{min-height:calc(var(--u)*6.5);display:flex;align-items:center}
+.amt-type button.t-pay[aria-pressed=true]{background:var(--st-err-bg);color:var(--st-err-fg);border-color:var(--st-err-c)}
